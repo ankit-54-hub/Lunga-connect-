@@ -1,0 +1,6 @@
+{
+  "name": "LinguaConnect",
+  "description": "A gamified mobile-first language learning web application featuring multiple languages, immersive quiz interactive lessons, hearts, streaks, badges, and progress tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
