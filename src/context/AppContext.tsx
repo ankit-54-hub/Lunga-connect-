@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { UserStats, LanguageCode, LanguageStats, Badge, UserAuth } from "../types";
 import { BADGES } from "../data/lessonsData";
+import { CheckCircle, AlertCircle, Info, X } from "lucide-react";
 
 // Local date helpers to keep streak tracking bulletproof
 const getTodayString = (): string => {
@@ -35,9 +36,13 @@ interface AppContextProps {
   toggleTheme: () => void;
   toggleSound: () => void;
   resetAllProgressData: () => void;
+  hasBackupData: boolean;
+  restoreAllProgressData: () => void;
+  toggleAdminMode: () => void;
   playSynthSound: (type: "correct" | "incorrect" | "complete" | "heart-lost" | "click") => void;
   isLessonCompleted: (lessonId: string) => boolean;
   isLessonUnlocked: (lessonId: string, unitId: number) => boolean;
+  showToast: (message: string, type?: "success" | "error" | "info") => void;
 }
 
 const DEFAULT_LANG_STATS = (): LanguageStats => ({
@@ -77,6 +82,26 @@ const DEFAULT_AUTH = (): UserAuth => ({
   loggedIn: false,
 });
 
+const recalculateUnlockedUnits = (completed: string[]): number[] => {
+  const unlocked = [1];
+  const unit1Completed = ["greetings", "numbers", "colors"].every((id) => completed.includes(id));
+  const unit2Completed = ["food", "family", "travel"].every((id) => completed.includes(id));
+  const unit3Completed = ["shopping", "conversations", "culture"].every((id) => completed.includes(id));
+  const unit4Completed = ["hobbies", "town"].every((id) => completed.includes(id));
+  const unit5Completed = 
+    ["business-es", "environment-es"].every((id) => completed.includes(id)) ||
+    ["business-fr", "global-fr"].every((id) => completed.includes(id)) ||
+    ["business-jp", "society-jp"].every((id) => completed.includes(id));
+
+  if (unit1Completed) unlocked.push(2);
+  if (unit2Completed) unlocked.push(3);
+  if (unit3Completed) unlocked.push(4);
+  if (unit4Completed) unlocked.push(5);
+  if (unit5Completed) unlocked.push(6);
+
+  return unlocked;
+};
+
 const AppContext = createContext<AppContextProps | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -87,7 +112,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [stats, setStats] = useState<UserStats>(() => {
     const saved = localStorage.getItem("linguaconnect_stats");
-    return saved ? JSON.parse(saved) : DEFAULT_USER_STATS();
+    let initialStats: UserStats;
+    if (saved) {
+      try {
+        initialStats = JSON.parse(saved);
+      } catch (err) {
+        initialStats = DEFAULT_USER_STATS();
+      }
+    } else {
+      initialStats = DEFAULT_USER_STATS();
+    }
+
+    // Lock/Unlock units based on actual completed lessons progress
+    const langCodes = ["spanish", "french", "japanese"] as const;
+    langCodes.forEach((lng) => {
+      if (!initialStats.languages[lng]) {
+        initialStats.languages[lng] = {
+          unlockedUnits: [1],
+          completedLessons: [],
+          lessonsProgress: {},
+          currentLevel: 1,
+          xp: 0,
+        };
+      } else {
+        const completed = initialStats.languages[lng].completedLessons || [];
+        initialStats.languages[lng].unlockedUnits = recalculateUnlockedUnits(completed);
+      }
+    });
+
+    return initialStats;
   });
 
   const [currentScreen, setCurrentScreen] = useState<string>(() => {
@@ -97,6 +150,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
   const [activeLessonUnitId, setActiveLessonUnitId] = useState<number | null>(null);
+
+  const [hasBackupData, setHasBackupData] = useState<boolean>(() => {
+    const savedBackup = localStorage.getItem("linguaconnect_stats_backup");
+    return !!savedBackup;
+  });
+
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
+
+  const showToast = (message: string, type: "success" | "error" | "info" = "info") => {
+    setToast({ message, type });
+  };
+
+  useEffect(() => {
+    if (toast) {
+      const timer = setTimeout(() => {
+        setToast(null);
+      }, 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [toast]);
 
   // Sync data to localStorage
   useEffect(() => {
@@ -325,15 +398,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       // Manage Unit Unlocks. If Unit 1 is complete (all 3 lessons: greetings, numbers, colors), unlock Unit 2.
       // If Unit 2 completed (food, family, travel), unlock Unit 3.
+      // If Unit 3 completed (shopping, conversations, culture), unlock Unit 4.
+      // If Unit 4 completed (hobbies, town), unlock Unit 5.
+      // If Unit 5 completed (business, environment/global), unlock Unit 6.
       const unlockedUnits = [...langData.unlockedUnits];
       const unit1Completed = ["greetings", "numbers", "colors"].every((id) => completed.includes(id));
       const unit2Completed = ["food", "family", "travel"].every((id) => completed.includes(id));
+      const unit3Completed = ["shopping", "conversations", "culture"].every((id) => completed.includes(id));
+      const unit4Completed = ["hobbies", "town"].every((id) => completed.includes(id));
+      const unit5Completed = 
+        ["business-es", "environment-es"].every((id) => completed.includes(id)) ||
+        ["business-fr", "global-fr"].every((id) => completed.includes(id)) ||
+        ["business-jp", "society-jp"].every((id) => completed.includes(id));
 
       if (unit1Completed && !unlockedUnits.includes(2)) {
         unlockedUnits.push(2);
       }
       if (unit2Completed && !unlockedUnits.includes(3)) {
         unlockedUnits.push(3);
+      }
+      if (unit3Completed && !unlockedUnits.includes(4)) {
+        unlockedUnits.push(4);
+      }
+      if (unit4Completed && !unlockedUnits.includes(5)) {
+        unlockedUnits.push(5);
+      }
+      if (unit5Completed && !unlockedUnits.includes(6)) {
+        unlockedUnits.push(6);
       }
 
       const updatedLangData: LanguageStats = {
@@ -432,6 +523,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resetAllProgressData = () => {
+    localStorage.setItem("linguaconnect_stats_backup", JSON.stringify(stats));
+    setHasBackupData(true);
     setStats(DEFAULT_USER_STATS(auth.username || "Learner", auth.email || ""));
     setActiveLessonId(null);
     setActiveLessonUnitId(null);
@@ -439,11 +532,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     playSynthSound("complete");
   };
 
+  const restoreAllProgressData = () => {
+    const savedBackup = localStorage.getItem("linguaconnect_stats_backup");
+    if (savedBackup) {
+      try {
+        const restored = JSON.parse(savedBackup);
+        setStats(restored);
+        localStorage.removeItem("linguaconnect_stats_backup");
+        setHasBackupData(false);
+        setActiveLessonId(null);
+        setActiveLessonUnitId(null);
+        setCurrentScreen("dashboard");
+        playSynthSound("complete");
+        showToast("Study progress successfully restored! Welcome back!", "success");
+      } catch (err) {
+        showToast("Failed to restore progress data due to corrupt backup.", "error");
+      }
+    } else {
+      showToast("No restore-able backup found.", "error");
+    }
+  };
+
+  const toggleAdminMode = () => {
+    setStats((prev) => {
+      const nextAdmin = !prev.isAdminMode;
+      const currentLang = prev.selectedLanguage;
+      const langData = prev.languages[currentLang] || DEFAULT_LANG_STATS();
+      
+      const updatedUnlocked = nextAdmin 
+        ? [1, 2, 3, 4, 5, 6] 
+        : recalculateUnlockedUnits(langData.completedLessons || []);
+
+      const updatedLangData = {
+        ...langData,
+        unlockedUnits: updatedUnlocked,
+      };
+
+      return {
+        ...prev,
+        isAdminMode: nextAdmin,
+        languages: {
+          ...prev.languages,
+          [currentLang]: updatedLangData,
+        },
+      };
+    });
+    playSynthSound("complete");
+    showToast(
+      !stats.isAdminMode
+        ? "Developer Mode Activated: All lessons unlocked! 🎉"
+        : "Developer Mode Deactivated: Unit progression restored.",
+      "success"
+    );
+  };
+
   const startQuiz = (lessonId: string, unitId: number) => {
     // If hearts are 0, they can't start a quiz unless they refills
     if (stats.hearts <= 0) {
       playSynthSound("heart-lost");
-      alert("Oops! You are out of hearts. Get a free refill in the store or change settings!");
+      showToast("Oops! You are out of hearts. Get a free refill in the store or change settings!", "error");
       return;
     }
     setActiveLessonId(lessonId);
@@ -466,6 +613,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Helper unlocks state
   const isLessonUnlocked = (lessonId: string, unitId: number): boolean => {
+    if (stats.isAdminMode) return true;
     const langData = stats.languages[stats.selectedLanguage];
     if (!langData) return false;
     
@@ -491,6 +639,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (lessonId === "shopping") return true;
       if (lessonId === "conversations") return langData.completedLessons.includes("shopping");
       if (lessonId === "culture") return langData.completedLessons.includes("conversations");
+    }
+
+    // Unit 4: Hobbies -> Places in Town sequential unlock
+    if (unitId === 4) {
+      if (lessonId === "hobbies") return true;
+      if (lessonId === "town") return langData.completedLessons.includes("hobbies");
+    }
+
+    // Unit 5: Business -> Environment / Global Society sequential unlock
+    if (unitId === 5) {
+      if (lessonId === "business-es") return true;
+      if (lessonId === "environment-es") return langData.completedLessons.includes("business-es");
+
+      if (lessonId === "business-fr") return true;
+      if (lessonId === "global-fr") return langData.completedLessons.includes("business-fr");
+
+      if (lessonId === "business-jp") return true;
+      if (lessonId === "society-jp") return langData.completedLessons.includes("business-jp");
+    }
+
+    // Unit 6: Sentence building sequential unlock
+    if (unitId === 6) {
+      if (lessonId === "sentences-basic-es") return true;
+      if (lessonId === "sentences-adv-es") return langData.completedLessons.includes("sentences-basic-es");
+
+      if (lessonId === "sentences-basic-fr") return true;
+      if (lessonId === "sentences-adv-fr") return langData.completedLessons.includes("sentences-basic-fr");
+
+      if (lessonId === "sentences-basic-jp") return true;
+      if (lessonId === "sentences-adv-jp") return langData.completedLessons.includes("sentences-basic-jp");
     }
 
     return false;
@@ -519,12 +697,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toggleTheme,
         toggleSound,
         resetAllProgressData,
+        hasBackupData,
+        restoreAllProgressData,
+        toggleAdminMode,
         playSynthSound,
         isLessonCompleted,
         isLessonUnlocked,
+        showToast,
       }}
     >
       {children}
+
+      {/* Elegant React-based global Toast notification overlay */}
+      {toast && (
+        <div
+          id="global-toast-notification"
+          className="fixed bottom-6 right-6 md:right-10 left-6 md:left-auto z-[9999] flex items-center justify-between gap-3 p-4 rounded-2xl bg-slate-900 border border-slate-800 text-white min-w-[280px] max-w-sm shadow-xl transition-all duration-300 transform scale-100 animate-in fade-in slide-in-from-bottom"
+        >
+          <div className="flex items-center gap-3">
+            {toast.type === "success" && <CheckCircle className="w-5 h-5 text-green-400 shrink-0" />}
+            {toast.type === "error" && <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />}
+            {toast.type === "info" && <Info className="w-5 h-5 text-sky-400 shrink-0" />}
+            <p className="text-xs font-semibold leading-relaxed font-sans">{toast.message}</p>
+          </div>
+          <button
+            onClick={() => setToast(null)}
+            className="p-1 rounded-lg hover:bg-white/10 text-white/60 hover:text-white transition-colors cursor-pointer shrink-0"
+            aria-label="Close notification"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
     </AppContext.Provider>
   );
 };

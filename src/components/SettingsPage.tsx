@@ -9,11 +9,14 @@ import {
   VolumeX,
   Languages,
   RotateCcw,
+  RotateCw,
+  History,
   LogOut,
   Sliders,
   ShieldAlert,
   ChevronRight,
   Info,
+  Unlock,
 } from "lucide-react";
 
 export const SettingsPage: React.FC = () => {
@@ -24,24 +27,36 @@ export const SettingsPage: React.FC = () => {
     toggleSound,
     selectLanguage,
     resetAllProgressData,
+    hasBackupData,
+    restoreAllProgressData,
+    toggleAdminMode,
     logoutUser,
     playSynthSound,
+    showToast,
   } = useApp();
+
+  const [isConfirmingReset, setIsConfirmingReset] = React.useState(false);
 
   const handleLanguageSelect = (code: LanguageCode) => {
     selectLanguage(code);
     playSynthSound("click");
   };
 
-  const handleReset = () => {
+  const handleResetInitiate = () => {
     playSynthSound("click");
-    const warning1 = confirm(
-      "WARNING: You are about to wipe out all XP, completed lessons, daily streaks, unlocked units, and unlocked achievements across ALL studied languages. This action is permanent. Do you wish to continue?"
-    );
-    if (warning1) {
-      resetAllProgressData();
-      alert("Study progress successfully reset! Let's start fresh.");
-    }
+    setIsConfirmingReset(true);
+  };
+
+  const handleResetCancel = () => {
+    playSynthSound("click");
+    setIsConfirmingReset(false);
+  };
+
+  const handleResetConfirm = () => {
+    playSynthSound("click");
+    resetAllProgressData();
+    setIsConfirmingReset(false);
+    showToast("Study progress successfully reset! Let's start fresh.", "success");
   };
 
   return (
@@ -199,6 +214,54 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Developer Toolkit Zone */}
+      <div className="bg-amber-500/5 dark:bg-amber-500/2 border border-amber-200/50 dark:border-amber-950/40 p-6 rounded-3xl shadow-sm space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/40 text-amber-600 dark:text-amber-450 flex items-center justify-center shrink-0">
+            <Unlock className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-amber-700 dark:text-amber-450 leading-snug">
+              Developer Settings
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-0.5">
+              Instantly unlock all learning track units and level content for testing purposes.
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={() => {
+            playSynthSound("click");
+            toggleAdminMode();
+          }}
+          className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer ${
+            stats.isAdminMode
+              ? "border-amber-500/75 bg-amber-500/5 text-amber-700 dark:text-amber-400 font-bold"
+              : "border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/20 text-slate-500 dark:text-slate-400"
+          }`}
+        >
+          <div className="flex items-center gap-3 text-left">
+            <Unlock className={`w-5 h-5 ${stats.isAdminMode ? "text-amber-500 animate-pulse" : "text-slate-400"}`} />
+            <div className="text-xs">
+              <span className="block font-bold">
+                {stats.isAdminMode ? "All Levels Unlocked" : "Standard Progression"}
+              </span>
+              <span className="text-[10px] text-slate-450 mt-0.5 block">
+                {stats.isAdminMode ? "Freeplay mode is active: all nodes available." : "Unlock nodes by completing previous lessons."}
+              </span>
+            </div>
+          </div>
+          <div className="w-12 h-6.5 bg-slate-200 dark:bg-slate-800 rounded-full p-1 transition-all flex justify-start relative">
+            <span
+              className={`w-4.5 h-4.5 rounded-full bg-white shadow-sm transition-transform ${
+                stats.isAdminMode ? "translate-x-5.5 !bg-amber-500" : "translate-x-0"
+              }`}
+            />
+          </div>
+        </button>
+      </div>
+
       {/* Danger Zone: Reset metrics carefully */}
       <div className="bg-red-500/5 border border-red-200 dark:border-red-950/40 p-6 rounded-3xl shadow-sm space-y-4">
         <div className="flex items-start gap-3">
@@ -210,20 +273,92 @@ export const SettingsPage: React.FC = () => {
               Danger Zone
             </h3>
             <p className="text-xs text-red-500/80 leading-relaxed mt-0.5">
-              Permanently delete all statistics and reset levels to Level 1. This action cannot be reversed.
+              Reset your profile progress to Level 1. A backup will be auto-saved, allowing you to restore your scores later.
             </p>
           </div>
         </div>
 
-        <button
-          id="btn-reset-progress"
-          onClick={handleReset}
-          className="w-full py-4 rounded-2xl border border-red-300 dark:border-red-900/60 hover:bg-red-500 hover:text-white dark:hover:bg-red-950/50 text-red-600 dark:text-red-400 font-bold text-xs font-mono uppercase tracking-widest cursor-pointer transition-all active:scale-98"
-        >
-          <span className="flex items-center justify-center gap-1.5">
-            <RotateCcw className="w-4 h-4" /> Reset All Study Progress
-          </span>
-        </button>
+        {!isConfirmingReset ? (
+          <button
+            id="btn-reset-progress"
+            onClick={handleResetInitiate}
+            className="w-full py-4 rounded-2xl border border-red-300 dark:border-red-900/60 hover:bg-red-505 hover:text-white dark:hover:bg-red-950/50 text-red-600 dark:text-red-400 font-bold text-xs font-mono uppercase tracking-widest cursor-pointer transition-all active:scale-98"
+          >
+            <span className="flex items-center justify-center gap-1.5 font-sans font-bold">
+              <RotateCcw className="w-4 h-4" /> Reset All Study Progress
+            </span>
+          </button>
+        ) : (
+          <div className="bg-white dark:bg-slate-950 border border-red-200/50 dark:border-red-950/40 p-4 rounded-2xl space-y-3.5 shadow-sm text-center animate-in fade-in zoom-in-95 duration-200">
+            <p className="text-xs text-slate-600 dark:text-slate-300 font-sans font-semibold leading-relaxed">
+              Are you absolutely sure? This will wipe out all of your XP, completed lessons, daily streaks, unlocked units, and unlocked achievements across ALL studied languages.
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                onClick={handleResetConfirm}
+                className="py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-705 text-white font-sans font-bold text-xs uppercase tracking-wider cursor-pointer transition-all active:scale-95 duration-150 shadow-sm"
+              >
+                Yes, Reset Everything
+              </button>
+              <button
+                onClick={handleResetCancel}
+                className="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-805 text-slate-700 dark:text-slate-300 font-sans font-bold text-xs uppercase tracking-wider cursor-pointer transition-all active:scale-95 duration-150"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Recovery Zone: Restore previous reset stats */}
+      <div className="bg-emerald-500/5 dark:bg-emerald-500/2 border border-emerald-200/60 dark:border-emerald-950/40 p-6 rounded-3xl shadow-sm space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-450 flex items-center justify-center shrink-0">
+            <History className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-450 leading-snug">
+              Backup & Recovery
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mt-0.5">
+              Accidentally reset your data? Restore your previous XP, lessons, streak stats, and trophies easily.
+            </p>
+          </div>
+        </div>
+
+        {hasBackupData ? (
+          <div className="space-y-3 animate-in fade-in slide-in-from-bottom-2 duration-300">
+            <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/20 rounded-2xl border border-emerald-150 dark:border-emerald-900/30">
+              <p className="text-[11px] font-sans font-semibold text-emerald-850 dark:text-emerald-400 leading-relaxed">
+                🎉 Backup found! Your progress is safe and ready to be re-instated.
+              </p>
+            </div>
+            <button
+              onClick={() => {
+                playSynthSound("click");
+                restoreAllProgressData();
+              }}
+              className="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-sans font-bold text-xs uppercase tracking-widest cursor-pointer transition-all active:scale-98 shadow-sm flex items-center justify-center gap-1.5"
+            >
+              <RotateCw className="w-4 h-4" /> Restore Previous Progress
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="p-3.5 bg-slate-50 dark:bg-slate-900/55 rounded-2xl border border-slate-100 dark:border-slate-805 text-center">
+              <span className="text-[10px] text-slate-450 dark:text-slate-500 font-sans font-medium">
+                No active backup found on this browser profile
+              </span>
+            </div>
+            <button
+              disabled
+              className="w-full py-4 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 font-bold text-xs font-mono uppercase tracking-widest cursor-not-allowed flex items-center justify-center gap-1.5"
+            >
+              <RotateCw className="w-4 h-4 opacity-40" /> No Backup Available
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Sign out */}

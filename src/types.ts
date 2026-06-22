@@ -18,6 +18,13 @@ export interface Question {
   pairs?: { word: string; translation: string }[];
 }
 
+export interface VocabularyItem {
+  word: string;
+  translation: string;
+  pronunciation?: string;
+  example?: string;
+}
+
 export interface Lesson {
   id: string;
   title: string;
@@ -25,6 +32,7 @@ export interface Lesson {
   xpWorth: number;
   icon: string; // lucide-react icon name as string
   questions: Question[];
+  vocabulary?: VocabularyItem[];
 }
 
 export interface Unit {

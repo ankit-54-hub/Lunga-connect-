@@ -36,7 +36,7 @@ const ICON_MAP: Record<string, React.ComponentType<any>> = {
 };
 
 export const LearningPath: React.FC = () => {
-  const { stats, startQuiz, isLessonCompleted, isLessonUnlocked, playSynthSound } = useApp();
+  const { stats, startQuiz, isLessonCompleted, isLessonUnlocked, playSynthSound, showToast } = useApp();
   const [selectedLesson, setSelectedLesson] = useState<any | null>(null);
 
   const selectedLangCode = stats.selectedLanguage;
@@ -49,7 +49,7 @@ export const LearningPath: React.FC = () => {
     const unlocked = isLessonUnlocked(lesson.id, unitId);
     
     if (!unlocked) {
-      alert("Lesson locked! Complete previous lessons to unlock this node.");
+      showToast("Lesson locked! Complete previous lessons to unlock this node.", "error");
       return;
     }
 
@@ -90,7 +90,7 @@ export const LearningPath: React.FC = () => {
       {/* Units Loop */}
       {units.map((unit, unitIdx) => {
         // Evaluate if unit is locked (Unit 2 unlocks if greetings, numbers, colors completed in Unit 1, etc.)
-        const isUnitUnlocked = stats.languages[selectedLangCode]?.unlockedUnits?.includes(unit.id) || unit.id === 1;
+        const isUnitUnlocked = stats.isAdminMode || stats.languages[selectedLangCode]?.unlockedUnits?.includes(unit.id) || unit.id === 1;
 
         return (
           <div

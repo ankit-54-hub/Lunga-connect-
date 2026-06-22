@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 
 export const Dashboard: React.FC = () => {
-  const { stats, selectLanguage, setScreen, refillHearts, playSynthSound } = useApp();
+  const { stats, selectLanguage, setScreen, refillHearts, playSynthSound, showToast } = useApp();
 
   const currentLangCode = stats.selectedLanguage;
   const currentLangInfo = AVAILABLE_LANGUAGES.find((l) => l.code === currentLangCode) || AVAILABLE_LANGUAGES[0];
@@ -46,14 +46,15 @@ export const Dashboard: React.FC = () => {
 
   const handleRefill = () => {
     if (stats.hearts >= 5) {
-      alert("Your hearts are already full!");
+      showToast("Your hearts are already full!", "info");
       return;
     }
     if (stats.totalXP < 50) {
-      alert("Refilling hearts costs 50 XP. Earn more by finishing active lessons!");
+      showToast("Refilling hearts costs 50 XP. Earn more by finishing active lessons!", "error");
       return;
     }
     refillHearts(true);
+    showToast("Hearts successfully refilled! Keep going!", "success");
   };
 
   return (

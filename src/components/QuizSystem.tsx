@@ -3,8 +3,9 @@ import { motion, AnimatePresence } from "motion/react";
 import { useApp } from "../context/AppContext";
 import { lessonsData } from "../data/lessonsData";
 import { Question } from "../types";
-import { Heart, X, CheckCircle, AlertTriangle, ArrowRight } from "lucide-react";
+import { Heart, X, CheckCircle, AlertTriangle, ArrowRight, BookOpen, ChevronLeft, ChevronRight, GraduationCap, Volume2 } from "lucide-react";
 import { Confetti } from "./Confetti";
+import { EXAMPLE_TRANSLATIONS } from "../data/exampleTranslations";
 
 export const QuizSystem: React.FC = () => {
   const {
@@ -29,6 +30,12 @@ export const QuizSystem: React.FC = () => {
   const [isAnswerCorrect, setIsAnswerCorrect] = useState<boolean>(false);
   const [finished, setFinished] = useState<boolean>(false);
 
+  // Flashcard teach-first study phase states
+  const [isStudyPhase, setIsStudyPhase] = useState<boolean>(true);
+  const [studyCardIndex, setStudyCardIndex] = useState<number>(0);
+  const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
+  const [showExitModal, setShowExitModal] = useState<boolean>(false);
+
   // States specific to matchmaking
   const [shuffledLeft, setShuffledLeft] = useState<string[]>([]);
   const [shuffledRight, setShuffledRight] = useState<string[]>([]);
@@ -36,13 +43,22 @@ export const QuizSystem: React.FC = () => {
   const [selectedRight, setSelectedRight] = useState<string | null>(null);
   const [matchedPairs, setMatchedPairs] = useState<string[]>([]); // left words matched
 
-  // Standardize questions pull
+  // Standardize questions pull and vocabulary pre-lessons
   useEffect(() => {
     if (currentLesson) {
       setQuestions(currentLesson.questions);
       setCurrentIdx(0);
       setFinished(false);
       resetQuestionStates();
+
+      // Check if vocabulary cards are available to show them first
+      const vList = currentLesson.vocabulary || [];
+      if (vList.length > 0) {
+        setIsStudyPhase(true);
+        setStudyCardIndex(0);
+      } else {
+        setIsStudyPhase(false);
+      }
     }
   }, [currentLesson]);
 
@@ -70,7 +86,130 @@ export const QuizSystem: React.FC = () => {
     setSelectedRight(null);
   };
 
-  if (!currentLesson || questions.length === 0) {
+  const vocabList = currentLesson?.vocabulary || [];
+  const currentVocabItem = vocabList[studyCardIndex];
+  const totalVocabSize = vocabList.length;
+
+  // Text-To-Speech engine utilizing the Web Speech API
+  const handleSpeak = (textToSpeak: string, isTargetLang: boolean = true) => {
+    if (!('speechSynthesis' in window)) {
+      console.warn("Speech synthesis not supported in this browser.");
+      return;
+    }
+
+    try {
+      // Cancel active pronunciations
+      window.speechSynthesis.cancel();
+      setIsSpeaking(true);
+
+      const utterance = new SpeechSynthesisUtterance(textToSpeak);
+
+      // Determine correct BCP 47 code for the utterance
+      let langTag = "en-US";
+      if (isTargetLang) {
+        const langLower = currentLang?.toLowerCase() || "";
+        if (langLower.includes("es") || langLower.includes("spanish")) {
+          langTag = "es-ES";
+        } else if (langLower.includes("fr") || langLower.includes("french")) {
+          langTag = "fr-FR";
+        } else if (langLower.includes("ja") || langLower.includes("japanese") || langLower.includes("jp")) {
+          langTag = "ja-JP";
+        }
+      }
+
+      utterance.lang = langTag;
+
+      // Select matching voice with preference for natural, friendly, and sweet sounding female/Google voices
+      const voices = window.speechSynthesis.getVoices();
+      const langVoices = voices.filter((v) => v.lang.toLowerCase().startsWith(langTag.toLowerCase().split("-")[0]));
+      
+      let bestVoice = langVoices[0];
+      if (langVoices.length > 0) {
+        // Define soft/sweet/high-quality voice preference keywords for the specific language
+        let preferenceNames: string[] = [];
+        const langCode = langTag.toLowerCase();
+        if (langCode.startsWith("en")) {
+          preferenceNames = ["google us", "samantha", "zira", "aria", "natural", "female"];
+        } else if (langCode.startsWith("es")) {
+          preferenceNames = ["google", "monica", "helena", "paulina", "natural", "female"];
+        } else if (langCode.startsWith("fr")) {
+          preferenceNames = ["google", "amelie", "aurelie", "julie", "natural", "female"];
+        } else if (langCode.startsWith("ja")) {
+          preferenceNames = ["google", "kyoko", "haruka", "nanami", "natural", "female"];
+        }
+
+        // Score the voices: higher score for preffered voices
+        let topScore = -1;
+        for (const voice of langVoices) {
+          const nameLower = voice.name.toLowerCase();
+          let score = 0;
+          
+          // Match priority keywords
+          preferenceNames.forEach((pref, index) => {
+            if (nameLower.includes(pref)) {
+              // Keywords earlier in preferenceNames list get higher weight
+              score += (preferenceNames.length - index) * 10;
+            }
+          });
+
+          // Extra weight for professional-sounding cloud or high-quality local voices
+          if (nameLower.includes("natural") || nameLower.includes("premium")) {
+            score += 15;
+          }
+          if (nameLower.includes("female") || nameLower.includes("soft") || nameLower.includes("sweet")) {
+            score += 10;
+          }
+
+          if (score > topScore) {
+            topScore = score;
+            bestVoice = voice;
+          }
+        }
+      }
+
+      if (bestVoice) {
+        utterance.voice = bestVoice;
+      }
+
+      // Voice settings for a sweeter, warmer, and friendlier tone
+      // Slower rate feels calmer, higher pitch (1.12) is brighter and cheerier
+      utterance.rate = isTargetLang ? 0.90 : 0.96;
+      utterance.pitch = 1.12; 
+
+      utterance.onend = () => {
+        setIsSpeaking(false);
+      };
+      utterance.onerror = () => {
+        setIsSpeaking(false);
+      };
+
+      window.speechSynthesis.speak(utterance);
+    } catch (err) {
+      console.error("Speech Synthesis failed:", err);
+      setIsSpeaking(false);
+    }
+  };
+
+  // Auto-pronounce when card loads or changes
+  useEffect(() => {
+    if (isStudyPhase && currentVocabItem) {
+      const timer = setTimeout(() => {
+        handleSpeak(currentVocabItem.translation);
+      }, 350);
+      return () => clearTimeout(timer);
+    }
+  }, [studyCardIndex, isStudyPhase]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  if (!currentLesson || (questions.length === 0 && !isStudyPhase)) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6 text-center font-sans">
         <div>
@@ -85,7 +224,12 @@ export const QuizSystem: React.FC = () => {
 
   const activeQuestionValue = questions[currentIdx];
   const totalQuestions = questions.length;
-  const progressPercent = Math.round(((currentIdx) / totalQuestions) * 100);
+  
+  const progressPercent = isStudyPhase
+    ? totalVocabSize > 0
+      ? Math.round(((studyCardIndex + 1) / totalVocabSize) * 100)
+      : 0
+    : Math.round((currentIdx / totalQuestions) * 100);
 
   // Match columns select handler
   const handleLeftSelect = (word: string) => {
@@ -199,20 +343,26 @@ export const QuizSystem: React.FC = () => {
         <button
           onClick={() => {
             playSynthSound("click");
-            if (confirm("Are you sure you want to quit? Your progress for this practice will be lost.")) {
-              endQuiz();
-            }
+            setShowExitModal(true);
           }}
           className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
         >
           <X className="w-6 h-6" />
         </button>
 
-        {/* Progress tracks bar */}
-        <div className="flex-1 max-w-md mx-4">
-          <div className="h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden p-0.5">
+        {/* Progress tracks bar with dual active flags */}
+        <div className="flex-1 max-w-md mx-4 flex flex-col gap-1">
+          <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 dark:text-slate-500 font-mono tracking-wider">
+            <span className={isStudyPhase ? "text-amber-500" : "text-green-500"}>
+              {isStudyPhase ? "STUDY CARDS" : "PRACTICE TEST"}
+            </span>
+            <span>
+              {isStudyPhase ? `Card ${studyCardIndex + 1} of ${totalVocabSize}` : `Question ${currentIdx + 1} of ${totalQuestions}`}
+            </span>
+          </div>
+          <div className="h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden p-0.5">
             <div
-              className="bg-green-500 h-full rounded-full transition-all duration-300"
+              className={`h-full rounded-full transition-all duration-300 ${isStudyPhase ? "bg-amber-500" : "bg-green-500"}`}
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -226,14 +376,152 @@ export const QuizSystem: React.FC = () => {
       </header>
 
       {/* Main content body */}
-      <main className="flex-1 w-full max-w-xl mx-auto px-6 py-8 flex flex-col justify-center">
+      <main className="flex-1 w-full max-w-xl mx-auto px-6 py-6 flex flex-col justify-center">
         <AnimatePresence mode="wait">
-          {!finished ? (
+          {isStudyPhase ? (
+            <motion.div
+              key={`study-${studyCardIndex}`}
+              initial={{ x: 50, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -50, opacity: 0 }}
+              transition={{ duration: 0.25 }}
+              className="space-y-6 flex-1 flex flex-col justify-center py-4"
+            >
+              {/* Informative Header card */}
+              <div className="text-center space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider font-mono">
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  <span>Learn First, Test Later</span>
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white leading-tight">
+                  Study Vocabulary Deck
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-xs mx-auto">
+                  Review spelling, translation, and pronunciation of words in this lesson.
+                </p>
+              </div>
+
+              {/* Tactile study card */}
+              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-150 dark:border-slate-800 shadow-xl overflow-hidden relative">
+                <div className="h-2 bg-amber-400 w-full" />
+                
+                <div className="p-8 sm:p-10 text-center space-y-6">
+                  {/* English block */}
+                  <div className="space-y-1">
+                    <span className="text-[10px] uppercase font-mono tracking-widest text-slate-400 dark:text-slate-500 font-bold block">
+                      English
+                    </span>
+                    <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-800 dark:text-slate-200">
+                      {currentVocabItem?.word}
+                    </h3>
+                  </div>
+
+                  {/* Decorative connector line */}
+                  <div className="flex items-center justify-center gap-3">
+                    <div className="h-[1px] bg-slate-100 dark:bg-slate-800 flex-1" />
+                    <span className="text-[10px] uppercase font-mono font-bold text-slate-300 dark:text-slate-700">translates to</span>
+                    <div className="h-[1px] bg-slate-100 dark:bg-slate-800 flex-1" />
+                  </div>
+
+                  {/* Target language translation block */}
+                  <div className="space-y-3 pt-1">
+                    <span className="text-[10px] uppercase font-mono tracking-widest text-amber-500 font-bold block">
+                      {currentLang.toUpperCase()}
+                    </span>
+                    <h4 className="text-4xl sm:text-5xl font-black text-amber-500 dark:text-amber-400 tracking-tight leading-none">
+                      {currentVocabItem?.translation}
+                    </h4>
+                    
+                    {currentVocabItem?.pronunciation && (
+                      <button
+                        type="button"
+                        onClick={() => handleSpeak(currentVocabItem.translation)}
+                        className={`inline-flex items-center gap-2 px-4 py-2 bg-amber-500/5 hover:bg-amber-500/15 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 border border-amber-500/20 active:scale-95 rounded-xl text-xs text-amber-700 dark:text-amber-400 font-mono mt-1 hover:border-amber-500/40 select-none shadow-sm cursor-pointer transition-all group ${
+                          isSpeaking ? "ring-2 ring-amber-500/30 bg-amber-500/15" : ""
+                        }`}
+                        title="Click to play voice pronunciation"
+                      >
+                        <Volume2 className={`w-4 h-4 text-amber-500 group-hover:scale-110 transition-transform ${isSpeaking ? "animate-bounce" : ""}`} />
+                        <span>Speak: <strong className="font-bold underline decoration-dotted underline-offset-2">[{currentVocabItem.pronunciation}]</strong></span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Context Example Box */}
+                  {currentVocabItem?.example && (
+                    <div className="p-4 bg-slate-50 dark:bg-slate-955 rounded-2xl border border-slate-100 dark:border-slate-850/80 text-left space-y-3">
+                      <span className="text-[9px] uppercase font-mono tracking-wider text-slate-400 dark:text-slate-500 font-black block">
+                        Example Usage & Translation
+                      </span>
+                      
+                      <div className="space-y-3">
+                        {/* Target Dialect Sentence */}
+                        <div className="flex items-start justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 p-2.5 rounded-xl shadow-sm">
+                          <div className="space-y-0.5">
+                            <span className="text-[8px] uppercase font-mono tracking-widest text-amber-600 dark:text-amber-400 font-black block">
+                              {currentLang.toUpperCase()}
+                            </span>
+                            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                              "{currentVocabItem.example}"
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleSpeak(currentVocabItem.example, true)}
+                            className="p-2 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 transition-all active:scale-90 cursor-pointer shrink-0"
+                            title={`Speak sentence in ${currentLang}`}
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {/* English Translated Sentence */}
+                        {EXAMPLE_TRANSLATIONS[currentVocabItem.example.trim()] && (
+                          <div className="flex items-start justify-between gap-3 bg-slate-100/50 dark:bg-slate-900/60 border border-slate-200/20 p-2.5 rounded-xl">
+                            <div className="space-y-0.5">
+                              <span className="text-[8px] uppercase font-mono tracking-widest text-slate-400 dark:text-slate-550 font-black block">
+                                ENGLISH
+                              </span>
+                              <p className="text-xs sm:text-sm font-medium text-slate-650 dark:text-slate-400 italic">
+                                "{EXAMPLE_TRANSLATIONS[currentVocabItem.example.trim()]}"
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleSpeak(EXAMPLE_TRANSLATIONS[currentVocabItem.example.trim()], false)}
+                              className="p-2 rounded-lg bg-slate-200/50 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-600 dark:text-slate-400 transition-all active:scale-90 cursor-pointer shrink-0"
+                              title="Speak sentence in English"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Quick direct skip trigger to test */}
+              <div className="text-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSynthSound("click");
+                    setIsStudyPhase(false);
+                  }}
+                  className="text-xs font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer transition-colors underline decoration-dotted underline-offset-4"
+                >
+                  I'm ready, let's start the test! ➡️
+                </button>
+              </div>
+            </motion.div>
+          ) : !finished ? (
             <motion.div
               key={currentIdx}
               initial={{ x: 50, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
-              exit={{ x: -50, opacity: 0 }}
+              exit={{ x: -50, opacity: 1 }}
               transition={{ duration: 0.3 }}
               className="space-y-8 flex-1 flex flex-col justify-center"
             >
@@ -450,7 +738,7 @@ export const QuizSystem: React.FC = () => {
       {/* Persistent Action checkout bar at footer */}
       {!finished && (
         <footer className={`p-5 border-t transition-all ${
-          checked
+          checked && !isStudyPhase
             ? isAnswerCorrect
               ? "bg-emerald-50 dark:bg-emerald-950/20 border-emerald-250 dark:border-emerald-900/60"
               : "bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-900/40"
@@ -458,67 +746,166 @@ export const QuizSystem: React.FC = () => {
         }`}>
           <div className="max-w-xl mx-auto flex items-center justify-between gap-4">
             
-            {/* Feedback text details */}
-            <AnimatePresence>
-              {checked ? (
-                <motion.div
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="flex items-center gap-3"
+            {isStudyPhase ? (
+              <>
+                {/* BACK STUDY CARD BUTTON */}
+                <button
+                  disabled={studyCardIndex === 0}
+                  onClick={() => {
+                    playSynthSound("click");
+                    setStudyCardIndex((prev) => Math.max(0, prev - 1));
+                  }}
+                  className={`px-4 py-2.5 cursor-pointer rounded-xl font-bold text-xs flex items-center gap-1 transition-all focus:outline-none ${
+                    studyCardIndex === 0
+                      ? "text-slate-300 dark:text-slate-700 cursor-not-allowed border border-slate-100 dark:border-slate-850"
+                      : "text-slate-600 hover:text-slate-900 dark:text-slate-350 dark:hover:text-slate-100 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-850"
+                  }`}
                 >
-                  {isAnswerCorrect ? (
-                    <>
-                      <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                        <CheckCircle className="w-6 h-6 stroke-[2.5]" />
-                      </div>
-                      <div className="text-left leading-none">
-                        <p className="text-sm font-black text-emerald-700 dark:text-emerald-400">Excellent Work!</p>
-                        <span className="text-xs text-emerald-500">Your answer is exact.</span>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
-                        <AlertTriangle className="w-6 h-6" />
-                      </div>
-                      <div className="text-left">
-                        <p className="text-sm font-black text-red-700 dark:text-red-400">Incorrect translation</p>
-                        <p className="text-[11px] text-red-500 leading-none mt-1">
-                          Correct: <strong className="font-bold">{activeQuestionValue.correctAnswer}</strong>
-                        </p>
-                      </div>
-                    </>
-                  )}
-                </motion.div>
-              ) : (
-                <div className="text-left max-w-xs hidden sm:block">
-                  <p className="text-xs font-semibold text-slate-400 dark:text-slate-500 font-mono">ACTIVITY INSTRUCTIONS</p>
-                  <p className="text-xs text-slate-500 mt-0.5">Choose your translation and click check to continue.</p>
-                </div>
-              )}
-            </AnimatePresence>
+                  <ChevronLeft className="w-4 h-4" />
+                  <span>Previous</span>
+                </button>
 
-            {/* Check/Next control button */}
-            <button
-              id="btn-quiz-footer-control"
-              onClick={checked ? handleContinue : handleCheck}
-              disabled={activeQuestionValue.type !== "match" && !selectedOption && !checked}
-              className={`px-6 py-3.5 rounded-2xl font-bold text-sm transition-all focus:outline-none flex items-center justify-center gap-2 cursor-pointer ${
-                checked
-                  ? isAnswerCorrect
-                    ? "bg-emerald-600 hover:bg-emerald-700 text-white min-w-32"
-                    : "bg-red-600 hover:bg-red-700 text-white min-w-32"
-                  : selectedOption || activeQuestionValue.type === "match"
-                  ? "bg-green-500 hover:bg-green-600 text-white min-w-36 shadow"
-                  : "bg-slate-100 dark:bg-slate-900 text-slate-400 dark:text-slate-600 border border-slate-200 dark:border-slate-800 cursor-not-allowed min-w-36"
-              }`}
-            >
-              <span>{checked ? "Continue" : "Check Answer"}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+                {/* STUDY CARD PIN INDICATORS */}
+                <div className="flex items-center gap-1.5">
+                  {vocabList.map((_, idx) => (
+                    <div
+                      key={idx}
+                      className={`h-1.5 rounded-full transition-all duration-300 ${
+                        idx === studyCardIndex ? "w-4 bg-amber-500" : "w-1.5 bg-slate-250 dark:bg-slate-800"
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                {/* NEXT STUDY CARD / TEST PROGRESS TRIGGER */}
+                <button
+                  onClick={() => {
+                    if (studyCardIndex + 1 < totalVocabSize) {
+                      playSynthSound("click");
+                      setStudyCardIndex((prev) => prev + 1);
+                    } else {
+                      playSynthSound("correct");
+                      setIsStudyPhase(false);
+                    }
+                  }}
+                  className={`px-5 py-3 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-md ${
+                    studyCardIndex + 1 < totalVocabSize
+                      ? "bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/10"
+                      : "bg-green-500 hover:bg-green-600 text-white shadow-green-500/15"
+                  }`}
+                >
+                  <span>{studyCardIndex + 1 < totalVocabSize ? "Next Word" : "Take Test 🚀"}</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </>
+            ) : (
+              <>
+                {/* Feedback text details */}
+                <AnimatePresence>
+                  {checked ? (
+                    <motion.div
+                      initial={{ opacity: 0, y: 15 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="flex items-center gap-3"
+                    >
+                      {isAnswerCorrect ? (
+                        <>
+                          <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                            <CheckCircle className="w-6 h-6 stroke-[2.5]" />
+                          </div>
+                          <div className="text-left leading-none">
+                            <p className="text-sm font-black text-emerald-700 dark:text-emerald-400">Excellent Work!</p>
+                            <span className="text-xs text-emerald-500">Your answer is exact.</span>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                            <AlertTriangle className="w-6 h-6" />
+                          </div>
+                          <div className="text-left">
+                            <p className="text-sm font-black text-red-700 dark:text-red-400">Incorrect translation</p>
+                            <p className="text-[11px] text-red-500 leading-none mt-1">
+                              Correct: <strong className="font-bold">{activeQuestionValue.correctAnswer}</strong>
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </motion.div>
+                  ) : (
+                    <div className="text-left max-w-xs hidden sm:block">
+                      <p className="text-xs font-semibold text-slate-400 dark:text-slate-500 font-mono">ACTIVITY INSTRUCTIONS</p>
+                      <p className="text-xs text-slate-500 mt-0.5">Choose your translation and click check to continue.</p>
+                    </div>
+                  )}
+                </AnimatePresence>
+
+                {/* Check/Next control button */}
+                <button
+                  id="btn-quiz-footer-control"
+                  onClick={checked ? handleContinue : handleCheck}
+                  disabled={activeQuestionValue.type !== "match" && !selectedOption && !checked}
+                  className={`px-6 py-3.5 rounded-2xl font-bold text-sm transition-all focus:outline-none flex items-center justify-center gap-2 cursor-pointer ${
+                    checked
+                      ? isAnswerCorrect
+                        ? "bg-emerald-600 hover:bg-emerald-700 text-white min-w-32"
+                        : "bg-red-600 hover:bg-red-700 text-white min-w-32"
+                      : selectedOption || activeQuestionValue.type === "match"
+                      ? "bg-green-500 hover:bg-green-600 text-white min-w-36 shadow"
+                      : "bg-slate-100 dark:bg-slate-900 text-slate-400 dark:text-slate-600 border border-slate-200 dark:border-slate-800 cursor-not-allowed min-w-36"
+                  }`}
+                >
+                  <span>{checked ? "Continue" : "Check Answer"}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </>
+            )}
 
           </div>
         </footer>
+      )}
+
+      {/* Animated Confirmation Exit Drawer/Overlay Modal */}
+      {showExitModal && (
+        <div 
+          id="quiz-exit-modal" 
+          className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+        >
+          <div className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 rounded-3xl p-6 max-w-sm w-full shadow-2xl text-center space-y-5 animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto animate-pulse">
+              <AlertTriangle className="w-6 h-6 stroke-[2.5]" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-base font-sans font-black text-slate-900 dark:text-white leading-tight">
+                Quit Practice Session?
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-sans leading-relaxed">
+                Your current cards and question progress for this lesson will be lost.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <button
+                onClick={() => {
+                  playSynthSound("click");
+                  setShowExitModal(false);
+                }}
+                className="py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-sans font-bold text-xs uppercase tracking-wider cursor-pointer transition-all active:scale-95 duration-150"
+              >
+                No, Resume
+              </button>
+              <button
+                onClick={() => {
+                  playSynthSound("click");
+                  setShowExitModal(false);
+                  endQuiz();
+                }}
+                className="py-3 px-4 rounded-xl bg-red-650 hover:bg-red-700 text-white font-sans font-bold text-xs uppercase tracking-wider cursor-pointer transition-all active:scale-95 duration-150 shadow-md"
+              >
+                Yes, Quit
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>
