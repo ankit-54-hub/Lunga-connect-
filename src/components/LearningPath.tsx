@@ -36,12 +36,23 @@ const ICON_MAP: Record<string, React.ComponentType<any>> = {
 };
 
 export const LearningPath: React.FC = () => {
-  const { stats, startQuiz, isLessonCompleted, isLessonUnlocked, playSynthSound, showToast } = useApp();
+  const { stats, changeTrack, startQuiz, isLessonCompleted, isLessonUnlocked, playSynthSound, showToast } = useApp();
   const [selectedLesson, setSelectedLesson] = useState<any | null>(null);
 
   const selectedLangCode = stats.selectedLanguage;
   const currentLangInfo = AVAILABLE_LANGUAGES.find((l) => l.code === selectedLangCode) || AVAILABLE_LANGUAGES[0];
-  const units = lessonsData[selectedLangCode] || [];
+  
+  const selectedTrack = stats.selectedTrack || "core";
+  const rawUnits = lessonsData[selectedLangCode] || [];
+  const units = rawUnits.filter((unit) => {
+    if (selectedTrack === "conversational") {
+      return [1, 2, 4, 6].includes(unit.id);
+    }
+    if (selectedTrack === "business") {
+      return [1, 2, 5, 6].includes(unit.id);
+    }
+    return true; // core track shows all
+  });
 
   // Handle circular node click
   const handleNodeClick = (lesson: any, unitId: number) => {
@@ -69,21 +80,52 @@ export const LearningPath: React.FC = () => {
     <div className="max-w-xl mx-auto space-y-10 pb-28 pt-2">
       
       {/* Syllabus Header */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 p-5 rounded-3xl flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-3">
-          <span className="text-3xl">{currentLangInfo.flag}</span>
-          <div>
-            <h2 className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">
-              {currentLangInfo.name} Syllabus
-            </h2>
-            <p className="text-xs text-slate-400">
-              Complete each segment sequentially to unlock more units
-            </p>
+      <div className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 p-6 rounded-3xl shadow-sm space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <span className="text-3xl" role="image" aria-label={currentLangInfo.name}>{currentLangInfo.flag}</span>
+            <div>
+              <h2 className="text-lg font-extrabold text-slate-900 dark:text-white leading-tight">
+                {currentLangInfo.name} Syllabus
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5 animate-pulse">
+                Complete each segment sequentially to unlock more units
+              </p>
+            </div>
+          </div>
+          
+          <div className="px-3 py-1 bg-green-500/10 text-green-600 dark:text-green-400 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 shrink-0">
+            <Crown className="w-4 h-4 text-green-500 fill-green-500/10 animate-spin" style={{ animationDuration: '6s' }} />
+            <span className="capitalize">{selectedTrack} Track</span>
           </div>
         </div>
-        <div className="px-3.5 py-1.5 bg-green-500/10 text-green-600 dark:text-green-400 rounded-xl text-xs font-mono font-bold flex items-center gap-15">
-          <Crown className="w-4 h-4 text-green-500 fill-green-500/10 animate-pulse" />
-          <span>Core Track</span>
+
+        {/* Dynamic Track Selector Option */}
+        <div className="border-t border-slate-100 dark:border-slate-800/80 pt-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 block sm:inline">
+              Active Learning Track:
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {(["core", "conversational", "business"] as const).map((trackKey) => {
+                const isActive = selectedTrack === trackKey;
+                return (
+                  <button
+                    key={trackKey}
+                    id={`track-pill-${trackKey}`}
+                    onClick={() => changeTrack(trackKey)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all active:scale-95 border ${
+                      isActive
+                        ? "bg-green-500 border-green-500 text-white shadow-sm font-bold shadow-green-500/15"
+                        : "bg-slate-50 dark:bg-slate-950 hover:bg-slate-100 dark:hover:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium"
+                    }`}
+                  >
+                    {trackKey === "core" ? "Core Track" : trackKey === "conversational" ? "Conversational" : "Business/Prof"}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 

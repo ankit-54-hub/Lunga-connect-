@@ -26,6 +26,7 @@ export const SettingsPage: React.FC = () => {
     toggleTheme,
     toggleSound,
     selectLanguage,
+    changeTrack,
     resetAllProgressData,
     hasBackupData,
     restoreAllProgressData,
@@ -208,6 +209,65 @@ export const SettingsPage: React.FC = () => {
                 ) : (
                   <ChevronRight className="w-4 h-4 text-slate-400" />
                 )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Learning Track Preferences Card */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-150 dark:border-slate-800 p-6 rounded-3xl shadow-sm space-y-4">
+        <div>
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-650 dark:text-slate-200">
+            Vocabulary Learning Track
+          </h3>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Optimize your focus stream and sequential segments
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          {[
+            {
+              id: "core",
+              title: "Core Comprehensive",
+              descr: "Standard sequential track covering all Units (1 to 6) for full language mastery.",
+            },
+            {
+              id: "conversational",
+              title: "Travel & Conversational",
+              descr: "Streamlined path focusing on communication (Units 1, 2, 4, 6) and skipping advanced business/literature.",
+            },
+            {
+              id: "business",
+              title: "Business & Professional",
+              descr: "Workplace path focusing on professional vocabulary (Units 1, 2, 5, 6) and bypassing casual integration.",
+            }
+          ].map((track) => {
+            const isSelected = (stats.selectedTrack || "core") === track.id;
+            return (
+              <button
+                key={track.id}
+                onClick={() => changeTrack(track.id as any)}
+                className={`w-full p-4 rounded-2xl border text-left cursor-pointer transition-all ${
+                  isSelected
+                    ? "border-green-500 bg-green-500/5 text-green-600 dark:text-green-400 ring-2 ring-green-500/10"
+                    : "border-slate-150 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 bg-transparent"
+                }`}
+              >
+                <div className="flex items-start justify-between">
+                  <div className="space-y-1 pr-4">
+                    <span className="block font-bold text-xs">{track.title}</span>
+                    <span className="text-[10px] text-slate-400 leading-relaxed block">
+                      {track.descr}
+                    </span>
+                  </div>
+                  {isSelected ? (
+                    <span className="w-2.5 h-2.5 rounded-full bg-green-500 ring-4 ring-green-100 dark:ring-green-950 shrink-0 mt-1" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                  )}
+                </div>
               </button>
             );
           })}

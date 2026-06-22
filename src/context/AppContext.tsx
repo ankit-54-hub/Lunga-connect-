@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { UserStats, LanguageCode, LanguageStats, Badge, UserAuth } from "../types";
 import { BADGES } from "../data/lessonsData";
 import { CheckCircle, AlertCircle, Info, X } from "lucide-react";
@@ -29,6 +29,7 @@ interface AppContextProps {
   loginAsGuest: () => void;
   logoutUser: () => void;
   selectLanguage: (lang: LanguageCode) => void;
+  changeTrack: (track: "core" | "conversational" | "business") => void;
   deductHeart: () => boolean; // returns true if still has hearts, false if empty
   refillHearts: (costXP?: boolean) => void;
   completeLessonAndEarnXP: (lessonId: string, flagUnitId: number, xpGained: number) => void;
@@ -58,6 +59,7 @@ const DEFAULT_USER_STATS = (username = "Learner", email = ""): UserStats => ({
   email,
   isAdminMode: false,
   selectedLanguage: "spanish",
+  selectedTrack: "core",
   languages: {
     spanish: DEFAULT_LANG_STATS(),
     french: DEFAULT_LANG_STATS(),
@@ -82,7 +84,7 @@ const DEFAULT_AUTH = (): UserAuth => ({
   loggedIn: false,
 });
 
-const recalculateUnlockedUnits = (completed: string[]): number[] => {
+const recalculateUnlockedUnits = (completed: string[], track: "core" | "conversational" | "business" = "core"): number[] => {
   const unlocked = [1];
   const unit1Completed = ["greetings", "numbers", "colors"].every((id) => completed.includes(id));
   const unit2Completed = ["food", "family", "travel"].every((id) => completed.includes(id));
@@ -93,11 +95,24 @@ const recalculateUnlockedUnits = (completed: string[]): number[] => {
     ["business-fr", "global-fr"].every((id) => completed.includes(id)) ||
     ["business-jp", "society-jp"].every((id) => completed.includes(id));
 
-  if (unit1Completed) unlocked.push(2);
-  if (unit2Completed) unlocked.push(3);
-  if (unit3Completed) unlocked.push(4);
-  if (unit4Completed) unlocked.push(5);
-  if (unit5Completed) unlocked.push(6);
+  if (track === "conversational") {
+    // Conversational Track has Units 1, 2, 4, 6
+    if (unit1Completed) unlocked.push(2);
+    if (unit2Completed) unlocked.push(4);
+    if (unit4Completed) unlocked.push(6);
+  } else if (track === "business") {
+    // Business Track has Units 1, 2, 5, 6
+    if (unit1Completed) unlocked.push(2);
+    if (unit2Completed) unlocked.push(5);
+    if (unit5Completed) unlocked.push(6);
+  } else {
+    // Core Track has Units 1-6 in sequential order
+    if (unit1Completed) unlocked.push(2);
+    if (unit2Completed) unlocked.push(3);
+    if (unit3Completed) unlocked.push(4);
+    if (unit4Completed) unlocked.push(5);
+    if (unit5Completed) unlocked.push(6);
+  }
 
   return unlocked;
 };
@@ -116,6 +131,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (saved) {
       try {
         initialStats = JSON.parse(saved);
+        if (!initialStats.selectedTrack) {
+          initialStats.selectedTrack = "core";
+        }
       } catch (err) {
         initialStats = DEFAULT_USER_STATS();
       }
@@ -123,7 +141,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       initialStats = DEFAULT_USER_STATS();
     }
 
-    // Lock/Unlock units based on actual completed lessons progress
+    // Lock/Unlock units based on actual completed lessons progress and chosen track
     const langCodes = ["spanish", "french", "japanese"] as const;
     langCodes.forEach((lng) => {
       if (!initialStats.languages[lng]) {
@@ -136,7 +154,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
       } else {
         const completed = initialStats.languages[lng].completedLessons || [];
-        initialStats.languages[lng].unlockedUnits = recalculateUnlockedUnits(completed);
+        initialStats.languages[lng].unlockedUnits = recalculateUnlockedUnits(completed, initialStats.selectedTrack || "core");
       }
     });
 
@@ -194,6 +212,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [stats.appTheme]);
 
+  // Persistent reference for AudioContext to avoid browser limits (e.g., iOS WebKit maximum limits)
+  const audioContextRef = useRef<AudioContext | null>(null);
+
+  // Proactively unlock Web AudioContext on first user gesture for mobile browsers (iOS/Android Safari/Chrome)
+  useEffect(() => {
+    const unlockAudio = () => {
+      try {
+        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!audioContextRef.current) {
+          audioContextRef.current = new AudioCtx();
+        }
+        const ctx = audioContextRef.current;
+        if (ctx && ctx.state === "suspended") {
+          ctx.resume().then(() => {
+            console.log("LinguaConnect AudioContext successfully unlocked on gesture!");
+            cleanup();
+          }).catch((err) => {
+            console.warn("Failed to unlock AudioContext:", err);
+          });
+        } else {
+          cleanup();
+        }
+      } catch (err) {
+        console.warn("Error unlocking AudioContext:", err);
+      }
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("click", unlockAudio);
+      window.removeEventListener("touchstart", unlockAudio);
+    };
+
+    window.addEventListener("click", unlockAudio);
+    window.addEventListener("touchstart", unlockAudio);
+
+    return cleanup;
+  }, []);
+
   // Synthesis engine for direct, dependable in-browser mini sound FX
   // Uses clean sine & square oscillations for a cute chiptune vibe
   const playSynthSound = (type: "correct" | "incorrect" | "complete" | "heart-lost" | "click") => {
@@ -201,7 +258,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      
+      if (!audioContextRef.current) {
+        audioContextRef.current = new AudioCtx();
+      }
+      
+      const ctx = audioContextRef.current;
+
+      // Always auto-resume suspended context (crucial for mobile Safari & mobile Chrome)
+      if (ctx.state === "suspended") {
+        ctx.resume().catch((err) => {
+          console.warn("AudioContext resume failed on dynamic play:", err);
+        });
+      }
       
       const playTone = (freq: number, duration: number, typeOsc: OscillatorType, delay = 0, gainVal = 0.1) => {
         const osc = ctx.createOscillator();
@@ -237,7 +306,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         playTone(1046.50, 0.35, "sine", 0.24); // C6
       }
     } catch (e) {
-      console.warn("Synth failed (likely needs user click gesture first):", e);
+      console.warn("Synth failed:", e);
     }
   };
 
@@ -306,6 +375,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       selectedLanguage: lang,
     }));
     playSynthSound("click");
+  };
+
+  const changeTrack = (track: "core" | "conversational" | "business") => {
+    playSynthSound("click");
+    setStats((prev) => {
+      const updated = {
+        ...prev,
+        selectedTrack: track,
+      };
+      
+      const langCodes = ["spanish", "french", "japanese"] as const;
+      langCodes.forEach((lng) => {
+        if (updated.languages[lng]) {
+          const completed = updated.languages[lng].completedLessons || [];
+          updated.languages[lng].unlockedUnits = recalculateUnlockedUnits(completed, track);
+        }
+      });
+      
+      localStorage.setItem("linguaconnect_stats", JSON.stringify(updated));
+      return updated;
+    });
+    showToast(`Switched tracking mode to ${track === "core" ? "Core Track" : track === "conversational" ? "Conversational Track" : "Business Track"}!`, "success");
   };
 
   const deductHeart = (): boolean => {
@@ -401,31 +492,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // If Unit 3 completed (shopping, conversations, culture), unlock Unit 4.
       // If Unit 4 completed (hobbies, town), unlock Unit 5.
       // If Unit 5 completed (business, environment/global), unlock Unit 6.
-      const unlockedUnits = [...langData.unlockedUnits];
-      const unit1Completed = ["greetings", "numbers", "colors"].every((id) => completed.includes(id));
-      const unit2Completed = ["food", "family", "travel"].every((id) => completed.includes(id));
-      const unit3Completed = ["shopping", "conversations", "culture"].every((id) => completed.includes(id));
-      const unit4Completed = ["hobbies", "town"].every((id) => completed.includes(id));
-      const unit5Completed = 
-        ["business-es", "environment-es"].every((id) => completed.includes(id)) ||
-        ["business-fr", "global-fr"].every((id) => completed.includes(id)) ||
-        ["business-jp", "society-jp"].every((id) => completed.includes(id));
-
-      if (unit1Completed && !unlockedUnits.includes(2)) {
-        unlockedUnits.push(2);
-      }
-      if (unit2Completed && !unlockedUnits.includes(3)) {
-        unlockedUnits.push(3);
-      }
-      if (unit3Completed && !unlockedUnits.includes(4)) {
-        unlockedUnits.push(4);
-      }
-      if (unit4Completed && !unlockedUnits.includes(5)) {
-        unlockedUnits.push(5);
-      }
-      if (unit5Completed && !unlockedUnits.includes(6)) {
-        unlockedUnits.push(6);
-      }
+      const unlockedUnits = recalculateUnlockedUnits(completed, prev.selectedTrack || "core");
 
       const updatedLangData: LanguageStats = {
         ...langData,
@@ -690,6 +757,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loginAsGuest,
         logoutUser,
         selectLanguage,
+        changeTrack,
         deductHeart,
         refillHearts,
         completeLessonAndEarnXP,

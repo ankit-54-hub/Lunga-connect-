@@ -55,6 +55,7 @@ export interface UserStats {
   email: string;
   isAdminMode: boolean;
   selectedLanguage: LanguageCode;
+  selectedTrack?: "core" | "conversational" | "business";
   languages: Record<LanguageCode, LanguageStats>;
   hearts: number;
   totalXP: number;

@@ -1,7 +1,7 @@
 import React from "react";
 import { motion } from "motion/react";
 import { useApp } from "../context/AppContext";
-import { AVAILABLE_LANGUAGES, BADGES } from "../data/lessonsData";
+import { AVAILABLE_LANGUAGES, BADGES, lessonsData } from "../data/lessonsData";
 import { LanguageCode } from "../types";
 import {
   Flame,
@@ -25,8 +25,21 @@ export const Dashboard: React.FC = () => {
 
   // Calculations
   const completedCount = langStats?.completedLessons?.length || 0;
-  const totalLessonsInLanguage = 9; // 3 units x 3 lessons
-  const completionPercentage = Math.round((completedCount / totalLessonsInLanguage) * 100);
+  
+  const activeTrack = stats.selectedTrack || "core";
+  const rawUnits = lessonsData[currentLangCode] || [];
+  const activeUnits = rawUnits.filter((unit) => {
+    if (activeTrack === "conversational") {
+      return [1, 2, 4, 6].includes(unit.id);
+    }
+    if (activeTrack === "business") {
+      return [1, 2, 5, 6].includes(unit.id);
+    }
+    return true; // core track shows all
+  });
+
+  const totalLessonsInLanguage = activeUnits.reduce((acc, unit) => acc + (unit.lessons?.length || 0), 0) || 9;
+  const completionPercentage = totalLessonsInLanguage > 0 ? Math.min(100, Math.round((completedCount / totalLessonsInLanguage) * 100)) : 0;
 
   // Next level milestone calculation (e.g. 65 XP per level)
   const currentLevel = langStats?.currentLevel || 1;
@@ -199,7 +212,7 @@ export const Dashboard: React.FC = () => {
                 <span>{currentLangInfo.name} Course Completed</span>
               </div>
               <p className="text-sm text-emerald-900/70 dark:text-slate-400 max-w-md">
-                You've fully completed <strong className="text-emerald-600 dark:text-emerald-400 font-semibold">{completedCount}</strong> of the <strong>{totalLessonsInLanguage}</strong> core lessons in this syllabus.
+                You've fully completed <strong className="text-emerald-600 dark:text-emerald-400 font-semibold">{completedCount}</strong> of the <strong>{totalLessonsInLanguage}</strong> {activeTrack === "core" ? "core" : activeTrack === "conversational" ? "conversational" : "business"} lessons in this syllabus.
               </p>
 
               {/* Course Progress status indicator */}

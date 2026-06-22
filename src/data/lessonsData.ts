@@ -1914,7 +1914,7 @@ export const lessonsData: Record<LanguageCode, Unit[]> = {
             {
               id: "jp-sent3",
               type: "fill-blank",
-              questionText: "Complete: Hello, where is... -> こんにちは、ホテルは _____ (where) ですか。",
+              questionText: "Complete: 'Konnichiwa, hoteru wa _____ (where) desu ka.'",
               options: ["doko", "nani", "dare", "itsu"],
               correctAnswer: "doko",
             },
@@ -1923,35 +1923,35 @@ export const lessonsData: Record<LanguageCode, Unit[]> = {
         {
           id: "sentences-adv-jp",
           title: "Advanced Construction",
-          description: "Build advanced sentences addressing company meetings, technology, and environmental future.",
+          description: "Build advanced sentences addressing company meetings, hobbies, and saving our planet's future.",
           xpWorth: 50,
           icon: "MessageCircleCode",
           vocabulary: [
-            { word: "My hobby is reading books.", translation: "私の趣味は本を読むことです。", pronunciation: "Watashi no shumi wa hon wo yomu koto desu.", example: "私の趣味は本を読むことです。毎日読みます。" },
-            { word: "I have an important meeting at the company.", translation: "会社で大事な会議があります。", pronunciation: "Kaisha de daiji na kaigi ga arimasu.", example: "今日は午後から会社で大事な会議があります。" },
-            { word: "Technology is protecting the global environment.", translation: "技術は地球の環境を守っています。", pronunciation: "Gijutsu wa chikyuu no kankyou wo mamotte imasu.", example: "最新の技術は地球の環境を守っています。" }
+            { word: "My hobby is protecting the planet.", translation: "私の趣味は地球を守ることです。", pronunciation: "Watashi no shumi wa chikyuu wo mamoru koto desu.", example: "私の趣味は地球を守ることと、リサイクルすることです。" },
+            { word: "I have an important meeting at the company.", translation: "会社で大切な会議があります。", pronunciation: "Kaisha de taisetsu na kaigi ga arimasu.", example: "今日、会社で大切な会議があります。" },
+            { word: "The future depends on protecting the environment.", translation: "未来は環境を守ることに依存しています。", pronunciation: "Mirai wa kankyou wo mamoru koto ni izon shite imasu.", example: "未来は地球環境を守る活動にかかっています。" }
           ],
           questions: [
             {
               id: "jp-sent4",
               type: "multiple-choice",
-              questionText: "Translate: 'My hobby is reading books.'",
+              questionText: "How do you translate 'My hobby is protecting the planet.' in Japanese?",
               options: [
-                "私の趣味は本を読むことです。",
-                "会社で会議があります。",
-                "地球 of 環境を守る。", // using correct option
-                "お茶を三つください。"
+                "私の趣味は地球を守ることです。",
+                "今日、会社で会議があります。",
+                "未来は私たちのプロジェクトにかかっています。",
+                "赤いリンゴを三つ買います。"
               ],
-              correctAnswer: "私の趣味は本を読むことです。",
+              correctAnswer: "私の趣味は地球を守ることです。",
             },
             {
               id: "jp-sent5",
               type: "match",
-              questionText: "Match advanced Japanese phrases:",
+              questionText: "Match the advanced Japanese phrases:",
               pairs: [
-                { word: "Company meeting", translation: "会社の会議" },
-                { word: "Protect the environment", translation: "環境を守る" },
-                { word: "Future technology", translation: "未来の技術" },
+                { word: "Protecting the planet", translation: "地球を守ること" },
+                { word: "Our future project", translation: "私たちの未来 of プロジェクト" },
+                { word: "The company meeting", translation: "会社の会議" },
               ],
             },
             {

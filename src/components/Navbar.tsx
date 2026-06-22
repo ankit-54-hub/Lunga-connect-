@@ -1,20 +1,66 @@
 import React from "react";
 import { motion } from "motion/react";
-import { LayoutDashboard, Map, User, Settings, GraduationCap, Flame, Heart } from "lucide-react";
+import { LayoutDashboard, Map, User, Settings, GraduationCap, Flame, Heart, Sparkles, Sun, Moon } from "lucide-react";
 import { useApp } from "../context/AppContext";
 
 export const Navbar: React.FC = () => {
-  const { currentScreen, setScreen, stats, refillHearts } = useApp();
+  const { currentScreen, setScreen, stats, refillHearts, toggleTheme } = useApp();
 
   const navItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "learning-path", label: "Learn", icon: Map },
+    { id: "ai-companion", label: "AI Tutor", icon: Sparkles },
     { id: "profile", label: "Profile", icon: User },
     { id: "settings", label: "Settings", icon: Settings },
   ];
 
   return (
     <>
+      {/* MOBILE TOP BAR (For quick branding, stats and Interface Theme Switchers) */}
+      <header className="fixed top-0 left-0 right-0 h-14 md:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-150 dark:border-slate-800/80 px-4 flex items-center justify-between z-40 shadow-sm">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-green-500 to-emerald-400 flex items-center justify-center text-white shadow-sm">
+            <GraduationCap className="w-5 h-5" />
+          </div>
+          <span className="font-sans font-black text-sm text-slate-900 dark:text-white tracking-tight">
+            LinguaConnect
+          </span>
+        </div>
+
+        {/* Mobile Quick Switcher pills */}
+        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200/60 dark:border-slate-800/80 inline-flex font-sans">
+          <button
+            onClick={() => {
+              if (stats.appTheme !== "light") toggleTheme();
+            }}
+            className={`px-3 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all ${
+              stats.appTheme === "light"
+                ? "bg-white text-green-600 shadow-sm"
+                : "text-slate-450 dark:text-slate-400 hover:text-slate-600"
+            }`}
+            title="Light Slate theme"
+          >
+            <Sun className="w-3.5 h-3.5 text-orange-400" />
+            <span>Light Slate</span>
+          </button>
+          
+          <button
+            onClick={() => {
+              if (stats.appTheme !== "dark") toggleTheme();
+            }}
+            className={`px-3 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all ${
+              stats.appTheme === "dark"
+                ? "bg-slate-850 text-green-400 shadow-sm"
+                : "text-slate-450 dark:text-slate-400 hover:text-slate-200"
+            }`}
+            title="Cosmic Dark theme"
+          >
+            <Moon className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Cosmic Dark</span>
+          </button>
+        </div>
+      </header>
+
       {/* MOBILE BOTTOM NAVIGATION BAR (Visible only on mobile/tablet) */}
       <nav className="fixed bottom-0 left-0 right-0 h-16 md:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-around px-4 z-40 shadow-lg">
         {navItems.map((item) => {
@@ -61,7 +107,7 @@ export const Navbar: React.FC = () => {
 
       {/* DESKTOP/TABLET SIDE BAR NAVIGATION (Visible only on md screens and up) */}
       <aside className="hidden md:flex flex-col justify-between w-64 fixed left-0 top-0 bottom-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 p-6 z-40 shadow-sm">
-        <div className="space-y-8">
+        <div className="space-y-8 flex-1 overflow-y-auto pr-1 select-none scrollbar-none">
           {/* Logo & Brand */}
           <div className="flex items-center gap-3 pl-2">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-green-500 to-emerald-400 flex items-center justify-center text-white shadow-md shadow-green-500/15">
@@ -71,7 +117,7 @@ export const Navbar: React.FC = () => {
               <span className="font-sans font-extrabold tracking-tight text-lg text-slate-950 dark:text-white block">
                 LinguaConnect
               </span>
-              <span className="text-[10px] font-mono text-slate-400 block -mt-1 uppercase tracking-widest">
+              <span className="text-[10px] font-mono text-slate-405 block -mt-1 uppercase tracking-widest">
                 Interactive Learning
               </span>
             </div>
@@ -118,8 +164,51 @@ export const Navbar: React.FC = () => {
           </div>
         </div>
 
-        {/* User context widget */}
-        <div className="space-y-4 pt-6 border-t border-slate-200 dark:border-slate-800">
+        {/* User context widget & quick theme controls */}
+        <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+          
+          {/* Quick Theme switches directly inside bottom drawer of Sidebar */}
+          <div className="bg-slate-50 dark:bg-slate-950/40 p-2 rounded-2xl border border-slate-150 dark:border-slate-800/60 space-y-15">
+            <div className="flex items-center justify-between gap-1 px-1.5">
+              <span className="text-[9px] font-mono font-bold uppercase tracking-widest text-slate-400 block">
+                Theme Toggle
+              </span>
+              <span className="w-1 h-1 rounded-full bg-green-500" />
+            </div>
+            
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={() => {
+                  if (stats.appTheme !== "light") toggleTheme();
+                }}
+                className={`py-1.5 px-2 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-all ${
+                  stats.appTheme === "light"
+                    ? "bg-white dark:bg-slate-900 text-green-600 border border-slate-200 dark:border-slate-850 shadow-sm font-black"
+                    : "bg-transparent text-slate-450 dark:text-slate-500 border border-transparent hover:text-slate-650 dark:hover:text-slate-350"
+                }`}
+                title="Active Light Slate design"
+              >
+                <Sun className="w-3.5 h-3.5 text-orange-400" />
+                <span>Light</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  if (stats.appTheme !== "dark") toggleTheme();
+                }}
+                className={`py-1.5 px-2 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-all ${
+                  stats.appTheme === "dark"
+                    ? "bg-slate-800 dark:bg-slate-900 text-green-400 border border-slate-700/50 dark:border-slate-800 shadow-sm font-black"
+                    : "bg-transparent text-slate-450 dark:text-slate-500 border border-transparent hover:text-slate-650 dark:hover:text-slate-350"
+                }`}
+                title="Active Cosmic Dark design"
+              >
+                <Moon className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Dark</span>
+              </button>
+            </div>
+          </div>
+
           <div className="flex items-center justify-between px-2">
             <div className="flex items-center gap-1 text-slate-600 dark:text-slate-350">
               <Flame className="w-4 h-4 text-orange-500 animate-pulse" />

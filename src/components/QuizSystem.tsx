@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { useApp } from "../context/AppContext";
 import { lessonsData } from "../data/lessonsData";
 import { Question } from "../types";
-import { Heart, X, CheckCircle, AlertTriangle, ArrowRight, BookOpen, ChevronLeft, ChevronRight, GraduationCap, Volume2 } from "lucide-react";
+import { Heart, X, CheckCircle, AlertTriangle, ArrowRight, BookOpen, ChevronLeft, ChevronRight, GraduationCap, Volume2, Sparkles, Bot } from "lucide-react";
 import { Confetti } from "./Confetti";
 import { EXAMPLE_TRANSLATIONS } from "../data/exampleTranslations";
 
@@ -29,6 +29,10 @@ export const QuizSystem: React.FC = () => {
   const [checked, setChecked] = useState<boolean>(false);
   const [isAnswerCorrect, setIsAnswerCorrect] = useState<boolean>(false);
   const [finished, setFinished] = useState<boolean>(false);
+
+  // AI Tutor explanation states
+  const [aiExplanation, setAiExplanation] = useState<string | null>(null);
+  const [aiLoading, setAiLoading] = useState<boolean>(false);
 
   // Flashcard teach-first study phase states
   const [isStudyPhase, setIsStudyPhase] = useState<boolean>(true);
@@ -84,6 +88,36 @@ export const QuizSystem: React.FC = () => {
     setIsAnswerCorrect(false);
     setSelectedLeft(null);
     setSelectedRight(null);
+    setAiExplanation(null);
+    setAiLoading(false);
+  };
+
+  const fetchAiExplanation = async () => {
+    if (aiLoading) return;
+    setAiLoading(true);
+    playSynthSound("click");
+    try {
+      const response = await fetch("/api/tutor/explain", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          questionText: activeQuestionValue.questionText,
+          correctAnswer: activeQuestionValue.correctAnswer,
+          userAnswer: selectedOption,
+          language: currentLang
+        })
+      });
+      if (!response.ok) {
+        throw new Error("Explanation request failed");
+      }
+      const data = await response.json();
+      setAiExplanation(data.explanation);
+    } catch (err) {
+      console.error(err);
+      setAiExplanation("Sorry, I had trouble connecting to the AI Coach. Make sure your GEMINI_API_KEY is configured in Secrets!");
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   const vocabList = currentLesson?.vocabulary || [];
@@ -677,6 +711,49 @@ export const QuizSystem: React.FC = () => {
                     })}
                   </div>
 
+                </div>
+              )}
+
+              {/* Dynamic AI Explanation Card - shows when answer is checked */}
+              {checked && (
+                <div className="pt-4 border-t border-slate-205/60 dark:border-slate-800/80">
+                  <AnimatePresence mode="wait">
+                    {!aiExplanation && !aiLoading ? (
+                      <motion.button
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        type="button"
+                        onClick={fetchAiExplanation}
+                        className="flex items-center gap-2 px-4.5 py-3 bg-gradient-to-r from-green-500/10 to-emerald-500/10 hover:from-green-500/20 hover:to-emerald-500/20 text-green-600 dark:text-green-400 border border-green-500/15 dark:border-green-800/40 rounded-xl text-xs font-bold transition-all cursor-pointer select-none active:scale-95 shadow-sm"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Explain translation with AI Coach</span>
+                      </motion.button>
+                    ) : aiLoading ? (
+                      <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        className="flex items-center gap-2.5 text-xs font-semibold text-slate-400"
+                      >
+                        <Bot className="w-4 h-4 animate-spin text-green-500" />
+                        <span>Consulting grammar coach...</span>
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.95 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        className="p-4 bg-gradient-to-br from-green-50/40 to-emerald-50/20 dark:from-green-950/5 dark:to-emerald-950/25 border border-green-150/80 dark:border-green-905/30 rounded-2xl relative shadow-inner space-y-2 text-xs"
+                      >
+                        <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-green-600 dark:text-green-400 font-mono">
+                          <Sparkles className="w-4 h-4 animate-pulse text-green-500" /> AI Coach explanation
+                        </div>
+                        <p className="text-slate-700 dark:text-slate-350 leading-relaxed font-sans select-text">
+                          {aiExplanation}
+                        </p>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               )}
 

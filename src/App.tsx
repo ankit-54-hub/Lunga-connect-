@@ -8,6 +8,7 @@ import { QuizSystem } from "./components/QuizSystem";
 import { ProfilePage } from "./components/ProfilePage";
 import { SettingsPage } from "./components/SettingsPage";
 import { Navbar } from "./components/Navbar";
+import { AICompanion } from "./components/AICompanion";
 
 const AppContent: React.FC = () => {
   const { currentScreen, auth } = useApp();
@@ -35,6 +36,8 @@ const AppContent: React.FC = () => {
         return <Dashboard />;
       case "learning-path":
         return <LearningPath />;
+      case "ai-companion":
+        return <AICompanion />;
       case "profile":
         return <ProfilePage />;
       case "settings":
@@ -51,7 +54,7 @@ const AppContent: React.FC = () => {
 
       {/* Main viewport Container */}
       <div className="md:pl-64 min-h-screen">
-        <main className="max-w-4xl mx-auto p-4 sm:p-6 md:p-10">
+        <main className="max-w-4xl mx-auto p-4 sm:p-6 md:p-10 pt-18 md:pt-10">
           {renderActiveScreen()}
         </main>
       </div>
