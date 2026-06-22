@@ -202,6 +202,121 @@ Please explain why the correct translation is "${correctAnswer}" and how to reme
   }
 });
 
+// Analyze direct email content to explain vocabulary and culture
+app.post("/api/tutor/analyze-email", async (req, res) => {
+  try {
+    const { emailSubject, emailBody, language } = req.body;
+    if (!language) {
+      return res.status(400).json({ error: "Language is required." });
+    }
+
+    const systemInstruction = `You are a professional native language consultant for LinguaConnect. 
+Analyze the provided email subject and body in the context of learning ${language}.
+Your tasks are:
+1. Detect if the email is primarily in English, or primarily in ${language}.
+2. Provide a natural translation:
+   - If the email is in ${language}, translate it fully and beautifully into English.
+   - If the email is in English, translate it fully and beautifully into ${language}.
+3. Extract 3-5 high-value native vocabulary words, expressions, or polite idioms from the email (especially formal style like "Estimado", "Cordialement", "宜しくお願い致します").
+4. Provide 2-3 key linguistic/grammar tips explaining the tone of the email (casual vs formal letters) and cultural contexts.
+5. Create a short polite reply template (1-2 sentences) in ${language} that the student can copy and customize to reply to this email!
+
+Return the output strictly as a JSON object matching the requested schema.`;
+
+    const promptText = `Email Subject: ${emailSubject || "No Subject"}\nEmail Body:\n${emailBody || "Empty Body"}`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: promptText,
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            translation: { type: Type.STRING, description: "Translation text." },
+            vocabItems: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  word: { type: Type.STRING },
+                  meaning: { type: Type.STRING },
+                  context: { type: Type.STRING, description: "How or why this word is used in this email style." }
+                },
+                required: ["word", "meaning"]
+              }
+            },
+            toneAndStyle: { type: Type.STRING, description: "Analysis of the email's tone: is it formal, casual, or business?" },
+            grammarTips: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING }
+            },
+            suggestedReplyTemplate: { type: Type.STRING, description: "Pre-written polite reply template in the target language." }
+          },
+          required: ["translation", "vocabItems", "toneAndStyle", "grammarTips", "suggestedReplyTemplate"]
+        }
+      }
+    });
+
+    const parsedData = JSON.parse(response.text || "{}");
+    return res.json(parsedData);
+  } catch (err: any) {
+    console.error("Error in analyze-email:", err);
+    res.status(500).json({ error: "Failed to analyze email content.", details: err.message });
+  }
+});
+
+// Help draft custom emails in target language
+app.post("/api/tutor/help-draft-email", async (req, res) => {
+  try {
+    const { prompt, language, tone } = req.body;
+    if (!prompt || !language) {
+      return res.status(400).json({ error: "Prompt and language are required." });
+    }
+
+    const systemInstruction = `You are an expert native correspondence writer for LinguaConnect.
+The student wants to write an email in ${language}.
+Their raw description/draft prompt: "${prompt}"
+Requested Tone: ${tone || "polite/neutral"}
+
+Generate:
+1. A beautifully polished, complete email in ${language} matching the description.
+2. English translation of the generated email.
+3. 2 key sentence structure tips or grammar explanations to teach them how to write in this specific style/tone.
+
+Please output strictly in JSON.`;
+
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: `Drafting Prompt: ${prompt}`,
+      config: {
+        systemInstruction,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            draftText: { type: Type.STRING, description: "The compiled email draft in the target language." },
+            draftTranslation: { type: Type.STRING, description: "The English translation of the draft." },
+            grammarExplanations: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: "Linguistic tips explaining the structure of this email draft."
+            }
+          },
+          required: ["draftText", "draftTranslation", "grammarExplanations"]
+        }
+      }
+    });
+
+    const parsedData = JSON.parse(response.text || "{}");
+    return res.json(parsedData);
+  } catch (err: any) {
+    console.error("Error in help-draft-email:", err);
+    res.status(500).json({ error: "Failed to draft email.", details: err.message });
+  }
+});
+
 // Vite middleware for dev or Static delivery for release
 async function setupViteAndListen() {
   if (process.env.NODE_ENV !== "production") {

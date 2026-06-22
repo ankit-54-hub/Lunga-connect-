@@ -67,6 +67,7 @@ export interface UserStats {
   unlockedBadgeIds: string[];
   soundEnabled: boolean;
   appTheme: "light" | "dark";
+  updatedAt?: any;
 }
 
 export interface Badge {

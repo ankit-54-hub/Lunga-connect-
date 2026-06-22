@@ -2,6 +2,9 @@ import React, { createContext, useContext, useState, useEffect, useRef } from "r
 import { UserStats, LanguageCode, LanguageStats, Badge, UserAuth } from "../types";
 import { BADGES } from "../data/lessonsData";
 import { CheckCircle, AlertCircle, Info, X } from "lucide-react";
+import { doc, getDoc, setDoc, getDocFromServer, serverTimestamp } from "firebase/firestore";
+import { onAuthStateChanged, signOut } from "firebase/auth";
+import { db, auth as firebaseAuth, handleFirestoreError, OperationType, googleSignIn } from "../lib/firebaseAuth";
 
 // Local date helpers to keep streak tracking bulletproof
 const getTodayString = (): string => {
@@ -26,6 +29,7 @@ interface AppContextProps {
   endQuiz: () => void;
   loginUser: (username: string, email: string) => void;
   signupUser: (username: string, email: string) => void;
+  loginWithGoogle: () => Promise<void>;
   loginAsGuest: () => void;
   logoutUser: () => void;
   selectLanguage: (lang: LanguageCode) => void;
@@ -189,6 +193,90 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [toast]);
 
+  // Validate Connection to Firestore on boot
+  useEffect(() => {
+    async function testConnection() {
+      try {
+        await getDocFromServer(doc(db, 'test', 'connection'));
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('the client is offline')) {
+          console.error("Please check your Firebase configuration.");
+        }
+      }
+    }
+    testConnection();
+  }, []);
+
+  // Track and synchronize Firebase Auth state globally
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(firebaseAuth, async (user) => {
+      if (user) {
+        // User logged in on Firebase! Fetch their cloud profile if it exists.
+        const userRef = doc(db, "users", user.uid);
+        try {
+          const docSnap = await getDoc(userRef);
+          if (docSnap.exists()) {
+            const cloudStats = docSnap.data() as UserStats;
+            setStats(cloudStats);
+            setAuth({
+              username: cloudStats.username || user.displayName || user.email?.split("@")[0] || "Learner",
+              email: cloudStats.email || user.email || "",
+              isGuest: false,
+              loggedIn: true,
+            });
+            showToast("Logged in! Cloud backup loaded successfully.", "success");
+          } else {
+            // First time logic: Initialize firestore document with current local progress
+            const freshStats = {
+              ...stats,
+              username: user.displayName || user.email?.split("@")[0] || "Learner",
+              email: user.email || "",
+              updatedAt: serverTimestamp()
+            } as any;
+            await setDoc(userRef, freshStats);
+            setStats(freshStats);
+            setAuth({
+              username: freshStats.username,
+              email: freshStats.email,
+              isGuest: false,
+              loggedIn: true,
+            });
+            showToast("Welcome! New cloud profile initialized.", "success");
+          }
+        } catch (error) {
+          handleFirestoreError(error, OperationType.GET, `users/${user.uid}`);
+        }
+      }
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // Synchronize stats back to Firestore on any change
+  useEffect(() => {
+    const user = firebaseAuth.currentUser;
+    if (user && auth.loggedIn && !auth.isGuest) {
+      const userRef = doc(db, "users", user.uid);
+      const dataToSave = {
+        ...stats,
+        username: stats.username || user.displayName || user.email?.split("@")[0] || "Learner",
+        email: stats.email || user.email || "",
+        updatedAt: serverTimestamp()
+      } as any;
+
+      const saveToFirestore = async () => {
+        try {
+          await setDoc(userRef, dataToSave);
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
+        }
+      };
+
+      const timeoutId = setTimeout(saveToFirestore, 600);
+      return () => clearTimeout(timeoutId);
+    }
+  }, [stats, auth.loggedIn, auth.isGuest]);
+
   // Sync data to localStorage
   useEffect(() => {
     localStorage.setItem("linguaconnect_auth", JSON.stringify(auth));
@@ -322,7 +410,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isGuest: false,
       loggedIn: true,
     });
-    // Check if stats are clean; if so initialize them with the correct username
     setStats((prev) => ({
       ...prev,
       username,
@@ -330,6 +417,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
     setCurrentScreen("dashboard");
     playSynthSound("click");
+    showToast("Logged in locally. Connect with Google for Cloud Backup!", "info");
   };
 
   const signupUser = (username: string, email: string) => {
@@ -345,6 +433,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     setCurrentScreen("dashboard");
     playSynthSound("click");
+    showToast("Registered locally. Connect with Google for Cloud Backup!", "info");
+  };
+
+  const loginWithGoogle = async () => {
+    playSynthSound("click");
+    try {
+      const res = await googleSignIn();
+      if (res) {
+        setScreen("dashboard");
+      }
+    } catch (e) {
+      console.error(e);
+      showToast("Authentication failed or cancelled.", "error");
+    }
   };
 
   const loginAsGuest = () => {
@@ -363,10 +465,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     playSynthSound("click");
   };
 
-  const logoutUser = () => {
+  const logoutUser = async () => {
+    playSynthSound("click");
+    try {
+      await signOut(firebaseAuth);
+    } catch (err) {
+      console.error("Sign out error:", err);
+    }
     setAuth(DEFAULT_AUTH());
     setCurrentScreen("welcome");
-    playSynthSound("click");
   };
 
   const selectLanguage = (lang: LanguageCode) => {
@@ -754,6 +861,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         endQuiz,
         loginUser,
         signupUser,
+        loginWithGoogle,
         loginAsGuest,
         logoutUser,
         selectLanguage,

@@ -1,6 +1,6 @@
 import React from "react";
 import { motion } from "motion/react";
-import { LayoutDashboard, Map, User, Settings, GraduationCap, Flame, Heart, Sparkles, Sun, Moon } from "lucide-react";
+import { LayoutDashboard, Map, User, Settings, GraduationCap, Flame, Heart, Sparkles, Sun, Moon, Mail } from "lucide-react";
 import { useApp } from "../context/AppContext";
 
 export const Navbar: React.FC = () => {
@@ -10,6 +10,7 @@ export const Navbar: React.FC = () => {
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
     { id: "learning-path", label: "Learn", icon: Map },
     { id: "ai-companion", label: "AI Tutor", icon: Sparkles },
+    { id: "gmail", label: "Gmail", icon: Mail },
     { id: "profile", label: "Profile", icon: User },
     { id: "settings", label: "Settings", icon: Settings },
   ];

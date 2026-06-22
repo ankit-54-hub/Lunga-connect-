@@ -8,7 +8,7 @@ interface AuthProps {
 }
 
 export const AuthScreen: React.FC<AuthProps> = ({ initialMode }) => {
-  const { loginUser, signupUser, loginAsGuest, setScreen } = useApp();
+  const { loginUser, signupUser, loginWithGoogle, loginAsGuest, setScreen } = useApp();
   const [isLogin, setIsLogin] = useState<boolean>(initialMode === "login");
   const [username, setUsername] = useState<string>("");
   const [email, setEmail] = useState<string>("");
@@ -155,6 +155,33 @@ export const AuthScreen: React.FC<AuthProps> = ({ initialMode }) => {
             className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-semibold text-sm shadow-md transition-all active:scale-98 mt-2 cursor-pointer"
           >
             {isLogin ? "Sign In" : "Register and Open Path"}
+          </button>
+
+          <button
+            id="btn-google-login"
+            type="button"
+            onClick={loginWithGoogle}
+            className="w-full py-3 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-green-500 text-slate-700 dark:text-slate-300 font-semibold text-sm shadow-sm transition-all active:scale-98 cursor-pointer mt-3 flex items-center justify-center gap-2"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+              <path
+                fill="#EA4335"
+                d="M5.266 9.765A7.077 7.077 0 0 1 12 4.909c1.69 0 3.218.6 4.418 1.582L19.91 3C17.782 1.145 15.055 0 12 0 7.354 0 3.395 2.673 1.455 6.559l3.81 3.206z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M1.455 17.441a11.97 11.97 0 0 0 .5-3L1.455 11.23a12.183 12.183 0 0 0 0 3l3.811 3.211a7.1 7.1 0 0 1-.5-3.211 7.1 7.1 0 0 1 .5 3z"
+              />
+              <path
+                fill="#4285F4"
+                d="M12 24c3.245 0 5.973-1.077 7.964-2.923l-3.8-3.213c-1.127.755-2.568 1.227-4.164 1.227-3.09 0-5.71-2.091-6.645-4.909l-3.81 3.206c1.94 3.886 5.9 6.612 10.645 6.612z"
+              />
+              <path
+                fill="#34A853"
+                d="M23.51 12.273c0-.818-.073-1.609-.209-2.373H12v4.545h6.473a5.539 5.539 0 0 1-2.4 3.636l3.8 3.213c2.222-2.05 3.637-5.068 3.637-9.02z"
+              />
+            </svg>
+            <span>Continue with Google</span>
           </button>
         </form>
 

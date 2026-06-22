@@ -9,6 +9,7 @@ import { ProfilePage } from "./components/ProfilePage";
 import { SettingsPage } from "./components/SettingsPage";
 import { Navbar } from "./components/Navbar";
 import { AICompanion } from "./components/AICompanion";
+import { GmailIntegrator } from "./components/GmailIntegrator";
 
 const AppContent: React.FC = () => {
   const { currentScreen, auth } = useApp();
@@ -38,6 +39,8 @@ const AppContent: React.FC = () => {
         return <LearningPath />;
       case "ai-companion":
         return <AICompanion />;
+      case "gmail":
+        return <GmailIntegrator />;
       case "profile":
         return <ProfilePage />;
       case "settings":

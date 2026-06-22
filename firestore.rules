@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isOwner(userId);
+      allow create: if isSignedIn() && isOwner(userId) && isValidId(userId) && isValidUserStats(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isOwner(userId) && isValidId(userId) && isValidUserStats(incoming()) && incoming().updatedAt == request.time && (
+        // Action: Toggle Preferences / Configs
+        incoming().diff(existing()).affectedKeys().hasOnly(['soundEnabled', 'appTheme', 'selectedLanguage', 'selectedTrack', 'updatedAt']) ||
+        // Action: Lives depletion or purchase
+        incoming().diff(existing()).affectedKeys().hasOnly(['hearts', 'totalXP', 'updatedAt']) ||
+        // Action: Study completion / Quest awards
+        incoming().diff(existing()).affectedKeys().hasOnly(['totalXP', 'languages', 'streakStatus', 'unlockedBadgeIds', 'updatedAt']) ||
+        // Action: Complete profile reset or reload
+        incoming().diff(existing()).affectedKeys().hasOnly(['username', 'email', 'hearts', 'totalXP', 'streakStatus', 'unlockedBadgeIds', 'selectedLanguage', 'languages', 'updatedAt', 'selectedTrack', 'soundEnabled', 'appTheme', 'isAdminMode'])
+      );
+      allow delete: if false; // Progress deletion disallowed on client
+    }
+  }
+
+  // Security Primitives
+  function isSignedIn() {
+    return request.auth != null && request.auth.token.email_verified == true;
+  }
+  function isOwner(userId) {
+    return request.auth.uid == userId;
+  }
+  function incoming() {
+    return request.resource.data;
+  }
+  function existing() {
+    return resource.data;
+  }
+  function isValidId(id) {
+    return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+  }
+  function isValidUserStats(data) {
+    return data.keys().hasAll(['username', 'email', 'hearts', 'totalXP', 'streakStatus', 'unlockedBadgeIds', 'selectedLanguage', 'languages', 'updatedAt'])
+      && data.keys().size() <= 11
+      && data.username is string && data.username.size() >= 1 && data.username.size() <= 100
+      && data.email is string && data.email.size() <= 256
+      && data.hearts is int && data.hearts >= 0 && data.hearts <= 5
+      && data.totalXP is int && data.totalXP >= 0
+      && data.streakStatus is map
+      && data.unlockedBadgeIds is list
+      && data.unlockedBadgeIds.size() <= 100
+      && data.selectedLanguage is string
+      && data.languages is map
+      && data.updatedAt is timestamp;
+  }
+}
